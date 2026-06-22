@@ -14,13 +14,13 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <!-- Background abstract shapes for glassmorphism backdrop -->
+    <!-- Background interactive gradient canvas mesh -->
+    <div class="interactive-bg" id="bg-canvas"></div>
     <div class="bg-glow bg-glow-1"></div>
     <div class="bg-glow bg-glow-2"></div>
-    <div class="bg-glow bg-glow-3"></div>
 
     <div class="app-container">
-        <!-- Sidebar or Header -->
+        <!-- Header -->
         <header class="app-header">
             <div class="logo">
                 <i class="fa-solid fa-feather-pointed logo-icon"></i>
@@ -32,24 +32,38 @@
             </div>
         </header>
 
-        <!-- Main Content -->
+        <!-- Main Workspace -->
         <main class="main-content">
-            <!-- Note Creation Area -->
+            <!-- Note Creator -->
             <section class="creation-section">
                 <div class="note-creator-card" id="note-creator">
                     <form id="note-form">
                         <textarea id="note-textarea" placeholder="Take a note..." rows="1" required></textarea>
                         
-                        <!-- Expanding controls -->
+                        <!-- Expanding actions -->
                         <div class="creator-actions" id="creator-actions">
-                            <div class="color-picker">
-                                <button type="button" class="color-btn active" data-color="#ffffff" style="background-color: #ffffff;" title="Default"></button>
-                                <button type="button" class="color-btn" data-color="#f8d7da" style="background-color: #f8d7da;" title="Rose"></button>
-                                <button type="button" class="color-btn" data-color="#d1ecf1" style="background-color: #d1ecf1;" title="Cyan"></button>
-                                <button type="button" class="color-btn" data-color="#d4edda" style="background-color: #d4edda;" title="Emerald"></button>
-                                <button type="button" class="color-btn" data-color="#fff3cd" style="background-color: #fff3cd;" title="Amber"></button>
-                                <button type="button" class="color-btn" data-color="#e2d9f3" style="background-color: #e2d9f3;" title="Violet"></button>
+                            <div class="action-row">
+                                <span class="action-label">Color</span>
+                                <div class="color-picker">
+                                    <button type="button" class="color-btn active" data-color="#ffffff" style="background-color: #ffffff;" title="Default"></button>
+                                    <button type="button" class="color-btn" data-color="#f8d7da" style="background-color: #f8d7da;" title="Rose"></button>
+                                    <button type="button" class="color-btn" data-color="#d1ecf1" style="background-color: #d1ecf1;" title="Cyan"></button>
+                                    <button type="button" class="color-btn" data-color="#d4edda" style="background-color: #d4edda;" title="Emerald"></button>
+                                    <button type="button" class="color-btn" data-color="#fff3cd" style="background-color: #fff3cd;" title="Amber"></button>
+                                    <button type="button" class="color-btn" data-color="#e2d9f3" style="background-color: #e2d9f3;" title="Violet"></button>
+                                </div>
                             </div>
+                            
+                            <div class="action-row">
+                                <span class="action-label">Category</span>
+                                <div class="tag-selector" id="tag-selector">
+                                    <button type="button" class="tag-btn active" data-tag="General">General</button>
+                                    <button type="button" class="tag-btn" data-tag="Work">Work</button>
+                                    <button type="button" class="tag-btn" data-tag="Personal">Personal</button>
+                                    <button type="button" class="tag-btn" data-tag="Ideas">Ideas</button>
+                                </div>
+                            </div>
+
                             <button type="submit" class="submit-note-btn" id="submit-btn">
                                 <i class="fa-solid fa-plus"></i> Add Note
                             </button>
@@ -58,20 +72,40 @@
                 </div>
             </section>
 
-            <!-- Notes List Area -->
+            <!-- Tag Filters Toolbar -->
+            <section class="filters-toolbar">
+                <div class="filter-pills" id="filter-pills">
+                    <button class="filter-pill active" data-filter="all"><i class="fa-solid fa-layer-group"></i> All</button>
+                    <button class="filter-pill" data-filter="General">General</button>
+                    <button class="filter-pill" data-filter="Work"><i class="fa-solid fa-briefcase"></i> Work</button>
+                    <button class="filter-pill" data-filter="Personal"><i class="fa-solid fa-user"></i> Personal</button>
+                    <button class="filter-pill" data-filter="Ideas"><i class="fa-solid fa-lightbulb"></i> Ideas</button>
+                </div>
+            </section>
+
+            <!-- Notes Display Grid -->
             <section class="notes-section">
-                <div class="notes-grid" id="notes-grid">
-                    <!-- Dynamic Notes Loaded Here -->
-                    <div class="loading-state" id="loading-state">
-                        <i class="fa-solid fa-circle-notch fa-spin spinner"></i>
-                        <p>Loading your notes...</p>
+                <!-- Pinned Notes Section -->
+                <div class="notes-category-container hidden" id="pinned-section">
+                    <h3 class="category-header"><i class="fa-solid fa-thumbtack"></i> Pinned</h3>
+                    <div class="notes-grid masonry" id="pinned-grid"></div>
+                </div>
+
+                <!-- Regular Notes Section -->
+                <div class="notes-category-container" id="others-section">
+                    <h3 class="category-header hidden" id="others-header">Others</h3>
+                    <div class="notes-grid masonry" id="notes-grid">
+                        <div class="loading-state" id="loading-state">
+                            <i class="fa-solid fa-circle-notch fa-spin spinner"></i>
+                            <p>Loading your workspace...</p>
+                        </div>
                     </div>
                 </div>
                 
                 <div class="empty-state hidden" id="empty-state">
                     <i class="fa-regular fa-note-sticky empty-icon"></i>
-                    <h3>No notes yet</h3>
-                    <p>Tap above to write your first note!</p>
+                    <h3>No notes match your selection</h3>
+                    <p>Get started by clicking above to jot down a new note!</p>
                 </div>
             </section>
         </main>

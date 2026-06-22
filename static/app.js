@@ -1,24 +1,47 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const bgCanvas = document.getElementById('bg-canvas');
     const creatorCard = document.getElementById('note-creator');
     const textarea = document.getElementById('note-textarea');
-    const creatorActions = document.getElementById('creator-actions');
     const noteForm = document.getElementById('note-form');
     const colorBtns = document.querySelectorAll('.color-btn');
+    
+    // Tag Selection inside creator
+    const tagSelector = document.getElementById('tag-selector');
+    const tagBtns = tagSelector.querySelectorAll('.tag-btn');
+    
+    // Grid lists
+    const pinnedSection = document.getElementById('pinned-section');
+    const pinnedGrid = document.getElementById('pinned-grid');
+    const othersSection = document.getElementById('others-section');
+    const othersHeader = document.getElementById('others-header');
     const notesGrid = document.getElementById('notes-grid');
-    const loadingState = document.getElementById('loading-state');
-    const emptyState = document.getElementById('empty-state');
+    
+    // Filters & Search
+    const filterPills = document.getElementById('filter-pills');
     const searchInput = document.getElementById('search-input');
+    const emptyState = document.getElementById('empty-state');
+    const loadingState = document.getElementById('loading-state');
 
     let notesData = [];
     let selectedColor = '#ffffff';
+    let selectedTag = 'General';
+    let activeFilter = 'all';
 
-    // Auto-expand/collapse textarea and show actions
+    // Interactive mouse backdrop follower
+    document.addEventListener('mousemove', (e) => {
+        const x = (e.clientX / window.innerWidth) * 100;
+        const y = (e.clientY / window.innerHeight) * 100;
+        bgCanvas.style.setProperty('--mouse-x', `${x}%`);
+        bgCanvas.style.setProperty('--mouse-y', `${y}%`);
+    });
+
+    // Auto-expand textarea on focus
     textarea.addEventListener('focus', () => {
         creatorCard.classList.add('expanded');
         textarea.rows = 3;
     });
 
-    // Close note creator on clicking outside
+    // Collapse creator on clicking outside
     document.addEventListener('click', (e) => {
         if (!creatorCard.contains(e.target) && textarea.value.trim() === '') {
             creatorCard.classList.remove('expanded');
@@ -26,66 +49,40 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Color picker logic
+    // Handle note-color selections
     colorBtns.forEach(btn => {
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', () => {
             colorBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             selectedColor = btn.dataset.color;
         });
     });
 
-    // Format SQL datetime to human-readable format
-    function formatDate(dateStr) {
-        // SQLite timestamp usually comes as YYYY-MM-DD HH:MM:SS or similar
-        // Convert string to date object. In python we return ISO format or default
-        try {
-            const date = new Date(dateStr.replace(' ', 'T') + 'Z');
-            if (isNaN(date.getTime())) {
-                return dateStr;
-            }
-            return date.toLocaleDateString(undefined, { 
-                month: 'short', 
-                day: 'numeric', 
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            });
-        } catch (e) {
-            return dateStr;
-        }
-    }
-
-    // Create a note HTML element
-    function createNoteElement(note) {
-        const card = document.createElement('div');
-        card.className = 'note-card';
-        card.setAttribute('data-theme', note.color);
-        card.setAttribute('data-id', note.id);
-        
-        card.innerHTML = `
-            <div class="note-content">${escapeHTML(note.content)}</div>
-            <div class="note-footer">
-                <span class="note-date">${formatDate(note.created_at)}</span>
-                <button class="delete-note-btn" title="Delete note">
-                    <i class="fa-regular fa-trash-can"></i>
-                </button>
-            </div>
-        `;
-
-        // Delete button click handler
-        const deleteBtn = card.querySelector('.delete-note-btn');
-        deleteBtn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            if (confirm('Are you sure you want to delete this note?')) {
-                await deleteNote(note.id, card);
-            }
+    // Handle tag picker selection
+    tagBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            tagBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            selectedTag = btn.dataset.tag;
         });
+    });
 
-        return card;
-    }
+    // Handle toolbar filter pill selections
+    filterPills.querySelectorAll('.filter-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+            filterPills.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+            activeFilter = pill.dataset.filter;
+            applyFilterAndSearch();
+        });
+    });
 
-    // Fetch notes from server
+    // Handle search query updates
+    searchInput.addEventListener('input', () => {
+        applyFilterAndSearch();
+    });
+
+    // Fetch notes from Flask API
     async function fetchNotes() {
         try {
             loadingState.classList.remove('hidden');
@@ -95,13 +92,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!response.ok) throw new Error('Failed to fetch notes');
             
             notesData = await response.json();
-            renderNotes(notesData);
+            applyFilterAndSearch();
         } catch (error) {
             console.error('Error fetching notes:', error);
             notesGrid.innerHTML = `
                 <div class="loading-state">
                     <i class="fa-solid fa-triangle-exclamation spinner" style="color: #ef4444;"></i>
-                    <p>Failed to load notes. Please try again later.</p>
+                    <p>Failed to load workspace. Please refresh.</p>
                 </div>
             `;
         } finally {
@@ -109,22 +106,103 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Render list of notes
-    function renderNotes(notes) {
-        // Clear all except loading and empty states
-        const cards = notesGrid.querySelectorAll('.note-card');
-        cards.forEach(c => c.remove());
+    // Apply active filter and active search text query
+    function applyFilterAndSearch() {
+        const query = searchInput.value.toLowerCase().trim();
+        
+        const filtered = notesData.filter(note => {
+            const matchesFilter = (activeFilter === 'all' || note.tag === activeFilter);
+            const matchesSearch = note.content.toLowerCase().includes(query);
+            return matchesFilter && matchesSearch;
+        });
 
-        if (notes.length === 0) {
-            emptyState.classList.remove('hidden');
-            return;
+        renderNotes(filtered);
+    }
+
+    // Render lists separating Pinned vs Other notes
+    function renderNotes(notes) {
+        // Clear columns
+        pinnedGrid.innerHTML = '';
+        notesGrid.innerHTML = '';
+
+        const pinned = notes.filter(n => n.is_pinned);
+        const others = notes.filter(n => !n.is_pinned);
+
+        // Manage Pinned container state
+        if (pinned.length > 0) {
+            pinnedSection.classList.remove('hidden');
+            pinned.forEach(note => {
+                const card = createNoteCard(note);
+                pinnedGrid.appendChild(card);
+            });
+        } else {
+            pinnedSection.classList.add('hidden');
         }
 
-        emptyState.classList.add('hidden');
-        notes.forEach(note => {
-            const card = createNoteElement(note);
-            notesGrid.appendChild(card);
+        // Manage Others container state
+        if (others.length > 0) {
+            othersSection.classList.remove('hidden');
+            others.forEach(note => {
+                const card = createNoteCard(note);
+                notesGrid.appendChild(card);
+            });
+            // Show "Others" section header only if we have pinned notes as well
+            if (pinned.length > 0) {
+                othersHeader.classList.remove('hidden');
+            } else {
+                othersHeader.classList.add('hidden');
+            }
+        } else {
+            othersSection.classList.add('hidden');
+        }
+
+        // Empty states management
+        if (notes.length === 0) {
+            emptyState.classList.remove('hidden');
+        } else {
+            emptyState.classList.add('hidden');
+        }
+    }
+
+    // Create note card DOM element
+    function createNoteCard(note) {
+        const card = document.createElement('div');
+        card.className = 'note-card animate-entrance';
+        card.setAttribute('data-theme', note.color);
+        
+        card.innerHTML = `
+            <div class="note-card-header">
+                <button class="pin-note-btn ${note.is_pinned ? 'pinned' : ''}" title="${note.is_pinned ? 'Unpin note' : 'Pin note'}">
+                    <i class="fa-solid fa-thumbtack"></i>
+                </button>
+            </div>
+            <div class="note-content">${escapeHTML(note.content)}</div>
+            <div class="note-footer">
+                <div class="note-tag-badge">${escapeHTML(note.tag)}</div>
+                <span class="note-date">${formatDate(note.created_at)}</span>
+                <button class="delete-note-btn" title="Delete note">
+                    <i class="fa-regular fa-trash-can"></i>
+                </button>
+            </div>
+        `;
+
+        // Pin button listener
+        const pinBtn = card.querySelector('.pin-note-btn');
+        pinBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await togglePinNote(note.id, !note.is_pinned);
         });
+
+        // Delete button listener
+        const deleteBtn = card.querySelector('.delete-note-btn');
+        deleteBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (confirm('Are you sure you want to delete this note?')) {
+                await deleteNote(note.id, card);
+            }
+        });
+
+        return card;
     }
 
     // Add note
@@ -140,40 +218,33 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/notes', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     content: content,
-                    color: selectedColor
+                    color: selectedColor,
+                    tag: selectedTag
                 })
             });
 
             if (!response.ok) throw new Error('Failed to save note');
-
             const newNote = await response.json();
             
-            // Add to data and re-render
             notesData.unshift(newNote);
-            
-            // Render locally
-            const card = createNoteElement(newNote);
-            if (emptyState.classList.contains('hidden')) {
-                notesGrid.insertBefore(card, notesGrid.firstChild);
-            } else {
-                emptyState.classList.add('hidden');
-                notesGrid.appendChild(card);
-            }
+            applyFilterAndSearch();
 
-            // Clear input
+            // Clear inputs
             textarea.value = '';
             textarea.rows = 1;
             creatorCard.classList.remove('expanded');
             
-            // Reset color choice
+            // Reset color/tag state
             colorBtns.forEach(b => b.classList.remove('active'));
             colorBtns[0].classList.add('active');
             selectedColor = '#ffffff';
+            
+            tagBtns.forEach(b => b.classList.remove('active'));
+            tagBtns[0].classList.add('active');
+            selectedTag = 'General';
 
         } catch (error) {
             console.error('Error adding note:', error);
@@ -184,6 +255,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Toggle Pin/Unpin note
+    async function togglePinNote(id, isPinned) {
+        try {
+            const response = await fetch(`/api/notes/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ is_pinned: isPinned })
+            });
+
+            if (!response.ok) throw new Error('Failed to update note pin');
+            const updated = await response.json();
+
+            // Update local state list
+            notesData = notesData.map(n => n.id === id ? updated : n);
+            applyFilterAndSearch();
+        } catch (error) {
+            console.error('Error toggling pin:', error);
+            alert('Failed to pin/unpin note.');
+        }
+    }
+
     // Delete note
     async function deleteNote(id, cardElement) {
         try {
@@ -193,29 +285,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (!response.ok) throw new Error('Failed to delete note');
 
-            // Animation
+            cardElement.classList.remove('animate-entrance');
             cardElement.classList.add('fade-out');
+            
             cardElement.addEventListener('animationend', () => {
                 cardElement.remove();
-                notesData = notesData.filter(note => note.id !== id);
-                if (notesGrid.querySelectorAll('.note-card').length === 0) {
-                    emptyState.classList.remove('hidden');
-                }
+                notesData = notesData.filter(n => n.id !== id);
+                applyFilterAndSearch();
             });
         } catch (error) {
             console.error('Error deleting note:', error);
-            alert('Failed to delete note. Please try again.');
+            alert('Failed to delete note.');
         }
     }
 
-    // Search / Filter
-    searchInput.addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase().trim();
-        const filtered = notesData.filter(note => 
-            note.content.toLowerCase().includes(query)
-        );
-        renderNotes(filtered);
-    });
+    // Convert SQL timestamp string to local formatted date/time
+    function formatDate(dateStr) {
+        try {
+            const date = new Date(dateStr.replace(' ', 'T') + 'Z');
+            if (isNaN(date.getTime())) return dateStr;
+            return date.toLocaleDateString(undefined, { 
+                month: 'short', 
+                day: 'numeric', 
+                hour: '2-digit', 
+                minute: '2-digit'
+            });
+        } catch (e) {
+            return dateStr;
+        }
+    }
 
     // Helper to escape HTML characters
     function escapeHTML(str) {

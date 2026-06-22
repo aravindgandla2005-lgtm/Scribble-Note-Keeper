@@ -14,11 +14,15 @@ def get_db_connection():
 def init_db():
     conn = get_db_connection()
     cursor = conn.cursor()
+    # For remodeling, drop table to ensure clean schema upgrade
+    cursor.execute('DROP TABLE IF EXISTS notes')
     cursor.execute('''
-        CREATE TABLE IF NOT EXISTS notes (
+        CREATE TABLE notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             content TEXT NOT NULL,
             color TEXT NOT NULL,
+            tag TEXT DEFAULT 'General',
+            is_pinned INTEGER DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
@@ -33,7 +37,8 @@ def index():
 def get_notes():
     try:
         conn = get_db_connection()
-        notes = conn.execute('SELECT * FROM notes ORDER BY id DESC').fetchall()
+        # Sort by pinned status first, then newest first
+        notes = conn.execute('SELECT * FROM notes ORDER BY is_pinned DESC, id DESC').fetchall()
         conn.close()
         
         notes_list = []
@@ -42,6 +47,8 @@ def get_notes():
                 'id': note['id'],
                 'content': note['content'],
                 'color': note['color'],
+                'tag': note['tag'],
+                'is_pinned': bool(note['is_pinned']),
                 'created_at': note['created_at']
             })
         return jsonify(notes_list)
@@ -54,6 +61,7 @@ def create_note():
         data = request.get_json() or {}
         content = data.get('content', '').strip()
         color = data.get('color', '#ffffff').strip()
+        tag = data.get('tag', 'General').strip()
         
         if not content:
             return jsonify({'error': 'Note content cannot be empty'}), 400
@@ -61,13 +69,12 @@ def create_note():
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute(
-            'INSERT INTO notes (content, color) VALUES (?, ?)',
-            (content, color)
+            'INSERT INTO notes (content, color, tag, is_pinned) VALUES (?, ?, ?, 0)',
+            (content, color, tag)
         )
         note_id = cursor.lastrowid
         conn.commit()
         
-        # Fetch the newly created note to return
         note = conn.execute('SELECT * FROM notes WHERE id = ?', (note_id,)).fetchone()
         conn.close()
         
@@ -75,8 +82,61 @@ def create_note():
             'id': note['id'],
             'content': note['content'],
             'color': note['color'],
+            'tag': note['tag'],
+            'is_pinned': bool(note['is_pinned']),
             'created_at': note['created_at']
         }), 201
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/notes/<int:note_id>', methods=['PATCH'])
+def update_note(note_id):
+    try:
+        data = request.get_json() or {}
+        
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        # Check if note exists
+        note = conn.execute('SELECT * FROM notes WHERE id = ?', (note_id,)).fetchone()
+        if not note:
+            conn.close()
+            return jsonify({'error': 'Note not found'}), 404
+            
+        is_pinned = data.get('is_pinned')
+        tag = data.get('tag')
+        
+        update_fields = []
+        params = []
+        
+        if is_pinned is not None:
+            update_fields.append("is_pinned = ?")
+            params.append(1 if is_pinned else 0)
+            
+        if tag is not None:
+            update_fields.append("tag = ?")
+            params.append(tag.strip())
+            
+        if not update_fields:
+            conn.close()
+            return jsonify({'error': 'No fields provided to update'}), 400
+            
+        params.append(note_id)
+        query = f"UPDATE notes SET {', '.join(update_fields)} WHERE id = ?"
+        cursor.execute(query, params)
+        conn.commit()
+        
+        updated_note = conn.execute('SELECT * FROM notes WHERE id = ?', (note_id,)).fetchone()
+        conn.close()
+        
+        return jsonify({
+            'id': updated_note['id'],
+            'content': updated_note['content'],
+            'color': updated_note['color'],
+            'tag': updated_note['tag'],
+            'is_pinned': bool(updated_note['is_pinned']),
+            'created_at': updated_note['created_at']
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -86,7 +146,6 @@ def delete_note(note_id):
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        # Check if note exists
         note = conn.execute('SELECT * FROM notes WHERE id = ?', (note_id,)).fetchone()
         if not note:
             conn.close()
@@ -101,5 +160,4 @@ def delete_note(note_id):
 
 if __name__ == '__main__':
     init_db()
-    # Run on Port 5001
     app.run(host='127.0.0.1', port=5001, debug=True)
